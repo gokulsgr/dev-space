@@ -148,6 +148,7 @@ skips the cask bump (you'd do §3 step 4 by hand).
 | "DevSpace can't be opened — unidentified developer" | Unsigned app: `xattr -dr com.apple.quarantine /Applications/DevSpace.app`, or right-click the app → **Open**. |
 | Colleague on an **Intel** Mac | Current build is arm64-only. Produce a universal build (§6). |
 | `checksum does not match` on install | The cask `sha256` is stale — recompute from the released `.dmg` and update the cask (§3 step 4). |
+| `brew upgrade` says "already installed" after you shipped a new version | Brew's local tap copy is stale. Run `brew update` first (it pulls the tap), then `brew upgrade --cask devspace`. |
 
 ---
 
