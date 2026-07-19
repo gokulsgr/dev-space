@@ -3,7 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { ScanSection, TrashOutcome, TrashTarget } from "./types";
+import type { ScanSection, StorageOverview, TrashOutcome, TrashTarget } from "./types";
 
 export const api = {
   fullDiskAccessGranted: () => invoke<boolean>("full_disk_access_granted"),
@@ -18,6 +18,14 @@ export const api = {
   scanToolchains: () => invoke<ScanSection[]>("scan_toolchains"),
   scanNpmGlobals: () => invoke<ScanSection[]>("scan_npm_globals"),
   scanOrphans: () => invoke<ScanSection[]>("scan_orphans"),
+
+  storageOverview: () => invoke<StorageOverview>("storage_overview"),
+  scanSystemJunk: () => invoke<ScanSection[]>("scan_system_junk"),
+  scanDownloads: () => invoke<ScanSection[]>("scan_downloads"),
+  scanLargeFiles: (root: string | null, minBytes: number) =>
+    invoke<ScanSection[]>("scan_large_files", { root, minBytes }),
+  scanTrashBins: () => invoke<ScanSection[]>("scan_trash_bins"),
+  emptyTrashBins: (paths: string[]) => invoke<TrashOutcome[]>("empty_trash_bins", { paths }),
 
   trashItems: (targets: TrashTarget[]) => invoke<TrashOutcome[]>("trash_items", { targets }),
 

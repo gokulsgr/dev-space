@@ -26,6 +26,15 @@ pub fn nvm_dir() -> PathBuf {
     home().join(".nvm")
 }
 
+pub fn downloads() -> PathBuf {
+    home().join("Downloads")
+}
+
+/// The user's main Trash folder.
+pub fn trash() -> PathBuf {
+    home().join(".Trash")
+}
+
 /// `/opt/homebrew` on Apple Silicon, `/usr/local` on Intel.
 pub fn homebrew_prefix() -> PathBuf {
     let apple_silicon = PathBuf::from("/opt/homebrew");

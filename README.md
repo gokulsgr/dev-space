@@ -21,7 +21,7 @@ Built with **Tauri + React + TypeScript** (Rust backend). Ships as a tiny notari
 DevSpace is distributed through a **Homebrew cask tap** — the natural fit since we're all developers. See [DISTRIBUTION.md](DISTRIBUTION.md) for the one-time tap setup.
 
 ```bash
-brew install --cask gokulraj/tap/devspace   # first install
+brew install --cask gokulsgr/tap/devspace   # first install
 brew upgrade --cask devspace                 # get the latest whenever a new feature ships
 ```
 

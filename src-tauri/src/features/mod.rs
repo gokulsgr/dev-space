@@ -9,3 +9,8 @@ pub mod node_modules;
 pub mod toolchains;
 pub mod npm_globals;
 pub mod orphans;
+pub mod storage;
+pub mod system_junk;
+pub mod downloads;
+pub mod large_files;
+pub mod trash_bins;

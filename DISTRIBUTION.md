@@ -20,7 +20,7 @@ and get it. `brew update && brew upgrade` (their normal routine) also picks it u
 To install the first time:
 
 ```bash
-brew tap gokulraj/tap            # one-time: point brew at your tap repo
+brew tap gokulsgr/tap            # one-time: point brew at your tap repo
 brew install --cask devspace
 ```
 
@@ -31,7 +31,7 @@ brew install --cask devspace
 ### 1. Create the tap repository
 
 A "tap" is just a GitHub repo named **`homebrew-tap`** under your account
-(`github.com/gokulraj/homebrew-tap`). Homebrew maps `gokulraj/tap` → that repo.
+(`github.com/gokulsgr/homebrew-tap`). Homebrew maps `gokulsgr/tap` → that repo.
 
 ```
 homebrew-tap/
@@ -46,10 +46,10 @@ cask "devspace" do
   version "0.1.0"
   sha256 "REPLACE_WITH_DMG_SHA256"
 
-  url "https://github.com/gokulraj/DevSpace/releases/download/v#{version}/DevSpace_#{version}_aarch64.dmg"
+  url "https://github.com/gokulsgr/dev-space/releases/download/v#{version}/DevSpace_#{version}_aarch64.dmg"
   name "DevSpace"
   desc "Native macOS storage cleaner for developers"
-  homepage "https://github.com/gokulraj/DevSpace"
+  homepage "https://github.com/gokulsgr/dev-space"
 
   app "DevSpace.app"
 

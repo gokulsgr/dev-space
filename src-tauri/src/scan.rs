@@ -38,6 +38,82 @@ pub fn child_dirs(path: &Path) -> Vec<PathBuf> {
     dirs
 }
 
+/// Immediate children (files AND directories), each with its total size and
+/// modification time. Used by Downloads and Trash-bin style listings.
+pub fn child_entries(path: &Path) -> Vec<Entry> {
+    let rd = match std::fs::read_dir(path) {
+        Ok(rd) => rd,
+        Err(_) => return Vec::new(),
+    };
+    let mut entries: Vec<Entry> = rd
+        .filter_map(Result::ok)
+        .map(|e| {
+            let p = e.path();
+            let is_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
+            Entry {
+                size: dir_size(&p),
+                modified: modified_secs(&p),
+                is_dir,
+                path: p,
+            }
+        })
+        .collect();
+    entries.sort_by(|a, b| b.size.cmp(&a.size));
+    entries
+}
+
+pub struct Entry {
+    pub path: PathBuf,
+    pub size: i64,
+    pub modified: Option<u64>,
+    pub is_dir: bool,
+}
+
+/// Recursively find individual files larger than `min_bytes` under `root`,
+/// skipping directories that only hold regenerable junk (we surface those in
+/// their own tabs). Returns (path, size, modified_secs), largest first.
+pub fn find_large_files(root: &Path, min_bytes: i64) -> Vec<Entry> {
+    const SKIP_DIRS: &[&str] = &[".git", "node_modules", ".Trash"];
+    let mut out: Vec<Entry> = Vec::new();
+    let mut it = WalkDir::new(root).follow_links(false).into_iter();
+    while let Some(entry) = it.next() {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        if entry.file_type().is_dir() {
+            let name = entry.file_name().to_string_lossy();
+            if SKIP_DIRS.iter().any(|s| *s == name) {
+                it.skip_current_dir();
+            }
+            continue;
+        }
+        if entry.file_type().is_file() {
+            if let Ok(meta) = entry.metadata() {
+                let size = meta.len() as i64;
+                if size >= min_bytes {
+                    out.push(Entry {
+                        path: entry.path().to_path_buf(),
+                        size,
+                        modified: meta.modified().ok().and_then(system_time_secs),
+                        is_dir: false,
+                    });
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| b.size.cmp(&a.size));
+    out
+}
+
+pub fn modified_secs(path: &Path) -> Option<u64> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(system_time_secs)
+}
+
+fn system_time_secs(t: std::time::SystemTime) -> Option<u64> {
+    t.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs())
+}
+
 /// Recursively find directories whose name is in `names`, pruning: once matched
 /// we don't descend into it (a project's nested node_modules aren't relisted).
 /// `.git` is always pruned since walking it is pure waste.

@@ -9,12 +9,14 @@ interface Props {
   title: string;
   subtitle: string;
   actionTitle?: string;
+  /** When true the action is permanent (Trash Bins) — confirm copy changes. */
+  permanent?: boolean;
   /** Feature-specific header controls (e.g. a folder picker). */
   accessory?: ReactNode;
 }
 
 /** Generic feature screen: header, sectioned selectable list, sticky action bar. */
-export function ScanScreen({ ctrl, title, subtitle, actionTitle = "Move to Trash", accessory }: Props) {
+export function ScanScreen({ ctrl, title, subtitle, actionTitle = "Move to Trash", permanent = false, accessory }: Props) {
   const [confirming, setConfirming] = useState(false);
   const nonEmpty = ctrl.sections.filter((s) => s.items.length > 0);
 
@@ -131,6 +133,7 @@ export function ScanScreen({ ctrl, title, subtitle, actionTitle = "Move to Trash
         <ConfirmDialog
           items={ctrl.selectedItems}
           actionTitle={actionTitle}
+          permanent={permanent}
           onConfirm={() => {
             setConfirming(false);
             void ctrl.applySelected();

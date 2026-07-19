@@ -1,7 +1,14 @@
 import type { ReactNode } from "react";
+import { StorageScreen } from "./StorageScreen";
 import { XcodeScreen } from "./XcodeScreen";
 import { NodeModulesScreen } from "./NodeModulesScreen";
 import { ToolchainsScreen, NpmGlobalsScreen, OrphansScreen } from "./SimpleScreens";
+import {
+  SystemJunkScreen,
+  DownloadsScreen,
+  LargeFilesScreen,
+  TrashBinsScreen,
+} from "./StorageScreens";
 
 export interface FeatureTab {
   id: string;
@@ -19,8 +26,13 @@ export interface FeatureTab {
  * See ADDING-A-FEATURE.md.
  */
 export const FEATURES: FeatureTab[] = [
+  { id: "storage", title: "Storage", icon: "💾", render: () => <StorageScreen /> },
   { id: "xcode", title: "Xcode", icon: "🔨", render: () => <XcodeScreen /> },
   { id: "node", title: "node_modules", icon: "📦", render: () => <NodeModulesScreen /> },
+  { id: "junk", title: "System Junk", icon: "🧽", render: () => <SystemJunkScreen /> },
+  { id: "large", title: "Large & Old Files", icon: "🗂️", render: () => <LargeFilesScreen /> },
+  { id: "downloads", title: "Downloads", icon: "⬇️", render: () => <DownloadsScreen /> },
+  { id: "trash", title: "Trash Bins", icon: "🗑️", render: () => <TrashBinsScreen /> },
   { id: "toolchains", title: "Toolchains", icon: "🧰", render: () => <ToolchainsScreen /> },
   { id: "npm", title: "npm Globals", icon: "🌐", render: () => <NpmGlobalsScreen /> },
   { id: "orphans", title: "Orphans", icon: "🧹", render: () => <OrphansScreen /> },

@@ -6,6 +6,7 @@
 //! `generate_handler!`, then register a tab in the React `features` registry.
 
 mod features;
+mod fmt;
 mod guard;
 mod models;
 mod paths;
@@ -13,8 +14,9 @@ mod scan;
 mod sh;
 mod trash_cmd;
 
+use features::storage::StorageOverview;
 use models::{ScanSection, TrashOutcome};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use trash_cmd::TrashTarget;
 
 /// Runs a blocking closure on Tauri's blocking pool and returns its result.
@@ -77,6 +79,42 @@ async fn scan_orphans() -> Vec<ScanSection> {
     blocking(features::orphans::scan_sections).await
 }
 
+#[tauri::command]
+async fn storage_overview() -> StorageOverview {
+    blocking(features::storage::overview).await
+}
+
+#[tauri::command]
+async fn scan_system_junk() -> Vec<ScanSection> {
+    blocking(features::system_junk::scan_sections).await
+}
+
+#[tauri::command]
+async fn scan_downloads() -> Vec<ScanSection> {
+    blocking(features::downloads::scan_sections).await
+}
+
+#[tauri::command]
+async fn scan_large_files(root: Option<String>, min_bytes: i64) -> Vec<ScanSection> {
+    blocking(move || features::large_files::scan_sections(root, min_bytes)).await
+}
+
+#[tauri::command]
+async fn scan_trash_bins() -> Vec<ScanSection> {
+    blocking(features::trash_bins::scan_sections).await
+}
+
+/// Permanently empties the given Trash locations. Separate from `trash_items`
+/// because this is NOT recoverable — the UI gates it with its own warning.
+#[tauri::command]
+async fn empty_trash_bins(paths: Vec<String>) -> Vec<TrashOutcome> {
+    blocking(move || {
+        let bufs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        features::trash_bins::empty(bufs)
+    })
+    .await
+}
+
 // MARK: Destructive (Trash-only, guarded)
 
 #[tauri::command]
@@ -104,6 +142,12 @@ pub fn run() {
             scan_toolchains,
             scan_npm_globals,
             scan_orphans,
+            storage_overview,
+            scan_system_junk,
+            scan_downloads,
+            scan_large_files,
+            scan_trash_bins,
+            empty_trash_bins,
             trash_items,
             path_size,
         ])
@@ -124,6 +168,11 @@ mod smoke {
         let _ = crate::features::toolchains::scan_sections();
         let _ = crate::features::npm_globals::scan_sections();
         let _ = crate::features::orphans::scan_sections();
+        let _ = crate::features::storage::overview();
+        let _ = crate::features::system_junk::scan_sections();
+        let _ = crate::features::downloads::scan_sections();
+        let _ = crate::features::trash_bins::scan_sections();
+        let _ = crate::features::large_files::scan_sections(Some("/no/such/xyz".into()), 100_000_000);
         // node_modules with a missing root must return empty, not panic.
         let empty = crate::features::node_modules::scan_sections("/no/such/path/xyz", false);
         assert!(empty.is_empty());

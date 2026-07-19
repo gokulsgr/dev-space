@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FEATURES } from "./features/registry";
 import { FullDiskAccessGate } from "./components/FullDiskAccessGate";
+import { NavContext } from "./nav";
 import { api } from "./api";
 import "./App.css";
 
@@ -39,6 +40,7 @@ export default function App() {
   const active = FEATURES.find((f) => f.id === activeId) ?? FEATURES[0];
 
   return (
+    <NavContext.Provider value={setActiveId}>
     <div className="app">
       <nav className="sidebar">
         <div className="brand">DevSpace</div>
@@ -65,5 +67,6 @@ export default function App() {
         </div>
       </main>
     </div>
+    </NavContext.Provider>
   );
 }

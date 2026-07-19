@@ -25,8 +25,18 @@ export interface ScanController {
   applySelected: () => Promise<void>;
 }
 
-/** `scan` returns the sections; called on mount and on every rescan. */
-export function useScan(scan: () => Promise<ScanSection[]>): ScanController {
+/** Result of a custom apply action: which ids were removed + a status line. */
+export interface ApplyResult {
+  removedIds: string[];
+  summary: string;
+}
+
+/** Override how the destructive action is performed (default: move to Trash). */
+export type ApplyFn = (items: ScanItem[]) => Promise<ApplyResult>;
+
+/** `scan` returns the sections; called on mount and on every rescan.
+ *  `apply` overrides the destructive action (Trash Bins uses permanent empty). */
+export function useScan(scan: () => Promise<ScanSection[]>, apply?: ApplyFn): ScanController {
   const [sections, setSections] = useState<ScanSection[]>([]);
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -96,12 +106,12 @@ export function useScan(scan: () => Promise<ScanSection[]>): ScanController {
     const items = selectedItems.filter((i) => i.path);
     if (items.length === 0) return;
     setBusy(true);
-    setStatus("Moving to Trash…");
+    setStatus("Working…");
     try {
-      const targets: TrashTarget[] = items.map((i) => ({ id: i.id, path: i.path! }));
-      const outcomes = await api.trashItems(targets);
-      const removed = new Set(outcomes.filter((o) => o.succeeded).map((o) => o.id));
-      const failed = outcomes.filter((o) => !o.succeeded);
+      const result = apply
+        ? await apply(items)
+        : await defaultTrashApply(items);
+      const removed = new Set(result.removedIds);
 
       setSections((prev) =>
         prev.map((s) => ({ ...s, items: s.items.filter((i) => !removed.has(i.id)) })),
@@ -111,19 +121,13 @@ export function useScan(scan: () => Promise<ScanSection[]>): ScanController {
         removed.forEach((id) => next.delete(id));
         return next;
       });
-
-      const freed = items
-        .filter((i) => removed.has(i.id))
-        .reduce((sum, i) => sum + i.sizeBytes, 0);
-      let msg = `Moved ${removed.size} item(s) to Trash.`;
-      if (failed.length) msg += ` ${failed.length} failed (${failed[0].error ?? "unknown"}).`;
-      setStatus(msg + (removed.size ? ` Freed ~${formatFreed(freed)}.` : ""));
+      setStatus(result.summary);
     } catch (e) {
       setStatus(`Failed: ${String(e)}`);
     } finally {
       setBusy(false);
     }
-  }, [selectedItems]);
+  }, [selectedItems, apply]);
 
   return {
     sections,
@@ -139,6 +143,20 @@ export function useScan(scan: () => Promise<ScanSection[]>): ScanController {
     setMany,
     applySelected,
   };
+}
+
+/** Default destructive action: move items to the macOS Trash. */
+async function defaultTrashApply(items: ScanItem[]): Promise<ApplyResult> {
+  const targets: TrashTarget[] = items.map((i) => ({ id: i.id, path: i.path! }));
+  const outcomes = await api.trashItems(targets);
+  const removedIds = outcomes.filter((o) => o.succeeded).map((o) => o.id);
+  const failed = outcomes.filter((o) => !o.succeeded);
+  const removed = new Set(removedIds);
+  const freed = items.filter((i) => removed.has(i.id)).reduce((sum, i) => sum + i.sizeBytes, 0);
+  let summary = `Moved ${removedIds.length} item(s) to Trash.`;
+  if (failed.length) summary += ` ${failed.length} failed (${failed[0].error ?? "unknown"}).`;
+  if (removedIds.length) summary += ` Freed ~${formatFreed(freed)}.`;
+  return { removedIds, summary };
 }
 
 function formatFreed(bytes: number): string {

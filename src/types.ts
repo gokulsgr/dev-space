@@ -28,3 +28,18 @@ export interface TrashTarget {
   id: string;
   path: string;
 }
+
+export interface StorageCategory {
+  id: string;
+  label: string;
+  sizeBytes: number;
+  tab: string | null;
+}
+
+export interface StorageOverview {
+  totalBytes: number;
+  usedBytes: number;
+  freeBytes: number;
+  reclaimableBytes: number;
+  categories: StorageCategory[];
+}
