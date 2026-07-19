@@ -390,6 +390,21 @@ select {
   color: var(--text);
 }
 
+.fda-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(255, 159, 10, 0.12);
+  border: 1px solid var(--risk);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+.fda-banner button {
+  flex-shrink: 0;
+}
+
 /* Storage dashboard */
 .capacity-card {
   background: var(--panel);

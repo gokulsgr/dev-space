@@ -11,6 +11,7 @@ export function SystemJunkScreen() {
       ctrl={ctrl}
       title="System Junk"
       subtitle="Application caches, logs, and saved state under ~/Library. Safe to clear — apps rebuild them."
+      needsFda
     />
   );
 }
@@ -22,6 +23,7 @@ export function DownloadsScreen() {
       ctrl={ctrl}
       title="Downloads"
       subtitle="Everything in ~/Downloads, largest first. Old installers are usually safe to remove."
+      needsFda
     />
   );
 }
@@ -64,6 +66,7 @@ export function LargeFilesScreen() {
       ctrl={ctrl}
       title="Large & Old Files"
       subtitle={root ? `Scanning ${root}` : "Scanning your home folder. Pick another folder to narrow it."}
+      needsFda
       accessory={
         <>
           <select
@@ -104,6 +107,7 @@ export function TrashBinsScreen() {
       subtitle="Empty the macOS Trash to reclaim space. Unlike other tabs, this is permanent."
       actionTitle="Empty Permanently"
       permanent
+      needsFda
     />
   );
 }

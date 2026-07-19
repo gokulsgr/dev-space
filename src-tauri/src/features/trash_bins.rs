@@ -10,17 +10,30 @@ use std::path::{Path, PathBuf};
 pub fn scan_sections() -> Vec<ScanSection> {
     let mut items = Vec::new();
 
-    // Main user Trash.
+    // Main user Trash. ~/.Trash is TCC-protected: without Full Disk Access the
+    // read is DENIED, which must not be confused with an empty Trash. We always
+    // surface the Main Trash row so the tab never falsely says "Nothing found".
     let main = paths::trash();
-    let main_size = scan::dir_size(&main);
-    items.push(ScanItem::new(
+    let readable = scan::is_readable_dir(&main);
+    let main_size = if readable { scan::dir_size(&main) } else { 0 };
+    let subtitle = if readable {
+        main.to_string_lossy().into_owned()
+    } else {
+        "Needs Full Disk Access — grant it to see and empty the Trash".to_string()
+    };
+    let mut main_item = ScanItem::new(
         "Main Trash",
-        main.to_string_lossy(),
+        subtitle,
         Some(main.to_string_lossy().into_owned()),
         main_size,
-    ));
+    );
+    if !readable {
+        main_item = main_item.risky(); // flags it with a warning marker in the UI
+    }
+    items.push(main_item);
 
-    // Per-volume trashes: /Volumes/<name>/.Trashes/<uid>.
+    // Per-volume trashes: /Volumes/<name>/.Trashes/<uid>. These are only shown
+    // when they hold something (a 0-byte per-volume trash is just noise).
     for volume in scan::child_dirs(Path::new("/Volumes")) {
         let vol_trash = volume.join(".Trashes");
         for uid_dir in scan::child_dirs(&vol_trash) {
@@ -38,10 +51,7 @@ pub fn scan_sections() -> Vec<ScanSection> {
         }
     }
 
-    items.retain(|i| i.size_bytes > 0);
-    if items.is_empty() {
-        return Vec::new();
-    }
+    // Note: the Main Trash row is intentionally kept even at 0 bytes.
     vec![ScanSection::new("trash", format!("Trash bins ({})", items.len()), items)
         .footnote("⚠️ Emptying the Trash is PERMANENT — items here are already deleted and cannot be recovered afterwards.")]
 }

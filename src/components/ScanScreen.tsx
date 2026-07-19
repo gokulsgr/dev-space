@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { ScanController } from "../useScan";
 import type { ScanSection } from "../types";
-import { formatBytes } from "../api";
+import { api, formatBytes } from "../api";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 interface Props {
@@ -11,14 +11,29 @@ interface Props {
   actionTitle?: string;
   /** When true the action is permanent (Trash Bins) — confirm copy changes. */
   permanent?: boolean;
+  /** When true this tab reads TCC-protected folders (~/Library, ~/.Trash,
+   *  ~/Downloads). Shows an "access is off" banner when FDA isn't granted, so
+   *  empty results aren't mistaken for "nothing to clean". */
+  needsFda?: boolean;
   /** Feature-specific header controls (e.g. a folder picker). */
   accessory?: ReactNode;
 }
 
 /** Generic feature screen: header, sectioned selectable list, sticky action bar. */
-export function ScanScreen({ ctrl, title, subtitle, actionTitle = "Move to Trash", permanent = false, accessory }: Props) {
+export function ScanScreen({ ctrl, title, subtitle, actionTitle = "Move to Trash", permanent = false, needsFda = false, accessory }: Props) {
   const [confirming, setConfirming] = useState(false);
+  const [fdaGranted, setFdaGranted] = useState(true);
   const nonEmpty = ctrl.sections.filter((s) => s.items.length > 0);
+
+  // Track Full Disk Access for tabs that need it (rechecks on window focus so
+  // the banner clears right after the user grants it in System Settings).
+  useEffect(() => {
+    if (!needsFda) return;
+    const check = () => void api.fullDiskAccessGranted().then(setFdaGranted);
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [needsFda]);
 
   // Scan automatically when the tab opens (ctrl.rescan is stable per feature).
   // node_modules is a safe no-op here: it returns [] until a folder is picked.
@@ -92,11 +107,23 @@ export function ScanScreen({ ctrl, title, subtitle, actionTitle = "Move to Trash
       </header>
 
       <div className="screen-body">
+        {needsFda && !fdaGranted && (
+          <div className="fda-banner">
+            <span>
+              ⚠️ <strong>Full Disk Access is off.</strong> Some folders (like the
+              Trash and parts of your Library) can't be read, so results here may be
+              incomplete — an empty list doesn't necessarily mean there's nothing.
+            </span>
+            <button className="primary" onClick={() => api.openFullDiskAccessSettings()}>
+              Grant Access
+            </button>
+          </div>
+        )}
         {ctrl.busy && nonEmpty.length === 0 ? (
           <div className="centered muted">Scanning…</div>
         ) : nonEmpty.length === 0 ? (
           <div className="centered muted">
-            <div className="empty-emoji">✓</div>
+            <div className="empty-emoji">{needsFda && !fdaGranted ? "🔒" : "✓"}</div>
             {ctrl.status || "You're all clear here."}
           </div>
         ) : (

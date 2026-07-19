@@ -33,6 +33,7 @@ export function OrphansScreen() {
       ctrl={ctrl}
       title="Orphans & Leftovers"
       subtitle="Folders from apps you removed, plus Homebrew and node leftovers."
+      needsFda
     />
   );
 }

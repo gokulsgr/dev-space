@@ -8,6 +8,7 @@ import type { StorageOverview } from "../types";
 export function StorageScreen() {
   const [data, setData] = useState<StorageOverview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [fdaGranted, setFdaGranted] = useState(true);
   const navigate = useNavigate();
 
   const load = useCallback(async () => {
@@ -21,6 +22,10 @@ export function StorageScreen() {
 
   useEffect(() => {
     void load();
+    const check = () => void api.fullDiskAccessGranted().then(setFdaGranted);
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
   }, [load]);
 
   const usedPct = data && data.totalBytes > 0 ? (data.usedBytes / data.totalBytes) * 100 : 0;
@@ -38,6 +43,17 @@ export function StorageScreen() {
       </header>
 
       <div className="screen-body">
+        {!fdaGranted && (
+          <div className="fda-banner">
+            <span>
+              ⚠️ <strong>Full Disk Access is off.</strong> Trash and some cache sizes
+              can't be measured, so the breakdown below undercounts.
+            </span>
+            <button className="primary" onClick={() => api.openFullDiskAccessSettings()}>
+              Grant Access
+            </button>
+          </div>
+        )}
         {!data ? (
           <div className="centered muted">Measuring disk…</div>
         ) : (

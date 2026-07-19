@@ -38,6 +38,13 @@ pub fn child_dirs(path: &Path) -> Vec<PathBuf> {
     dirs
 }
 
+/// Whether a directory can actually be opened for reading. Returns false when
+/// the OS denies access (e.g. a TCC-protected location like ~/.Trash without
+/// Full Disk Access) — lets scanners tell "empty" apart from "blocked".
+pub fn is_readable_dir(path: &Path) -> bool {
+    std::fs::read_dir(path).is_ok()
+}
+
 /// Immediate children (files AND directories), each with its total size and
 /// modification time. Used by Downloads and Trash-bin style listings.
 pub fn child_entries(path: &Path) -> Vec<Entry> {
