@@ -1,0 +1,30 @@
+// Mirrors the serde types in src-tauri/src/models.rs (camelCase).
+
+export interface ScanItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  path: string | null;
+  sizeBytes: number;
+  isRisky: boolean;
+}
+
+export interface ScanSection {
+  id: string;
+  title: string;
+  footnote: string | null;
+  items: ScanItem[];
+  allowsBatch: boolean;
+  selectable: boolean;
+}
+
+export interface TrashOutcome {
+  id: string;
+  succeeded: boolean;
+  error: string | null;
+}
+
+export interface TrashTarget {
+  id: string;
+  path: string;
+}

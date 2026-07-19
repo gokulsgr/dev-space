@@ -1,0 +1,131 @@
+//! DevSpace — command surface exposed to the React frontend.
+//!
+//! Every heavy scan runs on a blocking thread pool so the UI never freezes.
+//! Destructive work goes through `trash_cmd` (guarded, Trash-only). To add a
+//! feature: write a scanner in `features/`, add a `scan_*` command here and to
+//! `generate_handler!`, then register a tab in the React `features` registry.
+
+mod features;
+mod guard;
+mod models;
+mod paths;
+mod scan;
+mod sh;
+mod trash_cmd;
+
+use models::{ScanSection, TrashOutcome};
+use std::path::Path;
+use trash_cmd::TrashTarget;
+
+/// Runs a blocking closure on Tauri's blocking pool and returns its result.
+async fn blocking<T, F>(f: F) -> T
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .expect("scan task panicked")
+}
+
+// MARK: Full Disk Access
+
+/// Best-effort FDA probe: another app's TCC.db is readable ONLY with Full Disk
+/// Access. macOS exposes no official API, so this is the standard heuristic.
+#[tauri::command]
+fn full_disk_access_granted() -> bool {
+    let probe = paths::home().join("Library/Application Support/com.apple.TCC/TCC.db");
+    std::fs::File::open(probe).is_ok()
+}
+
+#[tauri::command]
+fn open_full_disk_access_settings() {
+    let _ = std::process::Command::new("/usr/bin/open")
+        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+        .spawn();
+}
+
+// MARK: Scans
+
+#[tauri::command]
+async fn scan_xcode() -> Vec<ScanSection> {
+    blocking(features::xcode::scan_sections).await
+}
+
+#[tauri::command]
+async fn delete_unavailable_simulators() -> Result<String, String> {
+    blocking(features::xcode::delete_unavailable_simulators).await
+}
+
+#[tauri::command]
+async fn scan_node_modules(root: String, include_extra: bool) -> Vec<ScanSection> {
+    blocking(move || features::node_modules::scan_sections(&root, include_extra)).await
+}
+
+#[tauri::command]
+async fn scan_toolchains() -> Vec<ScanSection> {
+    blocking(features::toolchains::scan_sections).await
+}
+
+#[tauri::command]
+async fn scan_npm_globals() -> Vec<ScanSection> {
+    blocking(features::npm_globals::scan_sections).await
+}
+
+#[tauri::command]
+async fn scan_orphans() -> Vec<ScanSection> {
+    blocking(features::orphans::scan_sections).await
+}
+
+// MARK: Destructive (Trash-only, guarded)
+
+#[tauri::command]
+async fn trash_items(targets: Vec<TrashTarget>) -> Vec<TrashOutcome> {
+    blocking(move || trash_cmd::trash_all(targets)).await
+}
+
+/// Size of a single path — used to refresh totals after a folder pick.
+#[tauri::command]
+async fn path_size(path: String) -> i64 {
+    blocking(move || scan::dir_size(Path::new(&path))).await
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            full_disk_access_granted,
+            open_full_disk_access_settings,
+            scan_xcode,
+            delete_unavailable_simulators,
+            scan_node_modules,
+            scan_toolchains,
+            scan_npm_globals,
+            scan_orphans,
+            trash_items,
+            path_size,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod smoke {
+    //! Executes each real scanner end-to-end on the host machine. These don't
+    //! assert on counts (that depends on what's installed) — they prove the
+    //! scan paths, subprocess calls, and JSON parsing run without panicking,
+    //! which the build + launch checks cannot.
+
+    #[test]
+    fn scanners_run_without_panicking() {
+        let _ = crate::features::xcode::scan_sections();
+        let _ = crate::features::toolchains::scan_sections();
+        let _ = crate::features::npm_globals::scan_sections();
+        let _ = crate::features::orphans::scan_sections();
+        // node_modules with a missing root must return empty, not panic.
+        let empty = crate::features::node_modules::scan_sections("/no/such/path/xyz", false);
+        assert!(empty.is_empty());
+    }
+}
