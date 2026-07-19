@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { ScanController } from "../useScan";
 import type { ScanSection } from "../types";
 import { api, formatBytes } from "../api";
+import { useIsActive } from "../active";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 interface Props {
@@ -23,26 +24,26 @@ interface Props {
 export function ScanScreen({ ctrl, title, subtitle, actionTitle = "Move to Trash", permanent = false, needsFda = false, accessory }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [fdaGranted, setFdaGranted] = useState(true);
+  const active = useIsActive();
   const nonEmpty = ctrl.sections.filter((s) => s.items.length > 0);
 
   // Track Full Disk Access for tabs that need it (rechecks on window focus so
   // the banner clears right after the user grants it in System Settings).
   useEffect(() => {
-    if (!needsFda) return;
+    if (!needsFda || !active) return;
     const check = () => void api.fullDiskAccessGranted().then(setFdaGranted);
     check();
     window.addEventListener("focus", check);
     return () => window.removeEventListener("focus", check);
-  }, [needsFda]);
+  }, [needsFda, active]);
 
-  // Scan automatically when the tab opens (ctrl.rescan is stable per feature).
-  // node_modules is a safe no-op here: it returns [] until a folder is picked.
-  useEffect(() => {
-    void ctrl.rescan();
-  }, [ctrl.rescan]);
+  // No auto-scan: the user triggers scans with the Scan button. This also keeps
+  // switching tabs cheap, since every tab stays mounted to preserve its state.
 
-  // Standard keyboard shortcuts for the active screen.
+  // Keyboard shortcuts — bound only while THIS tab is visible (all tabs stay
+  // mounted, so an unguarded listener would fire in every tab at once).
   useEffect(() => {
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       const el = e.target as HTMLElement | null;
@@ -89,7 +90,7 @@ export function ScanScreen({ ctrl, title, subtitle, actionTitle = "Move to Trash
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [confirming, ctrl]);
+  }, [active, confirming, ctrl]);
 
   return (
     <div className="screen">
@@ -100,8 +101,12 @@ export function ScanScreen({ ctrl, title, subtitle, actionTitle = "Move to Trash
         </div>
         <div className="header-controls">
           {accessory}
-          <button onClick={() => ctrl.rescan()} disabled={ctrl.busy}>
-            ↻ Rescan
+          <button
+            className={ctrl.hasScanned ? "" : "primary"}
+            onClick={() => ctrl.rescan()}
+            disabled={ctrl.busy}
+          >
+            {ctrl.busy ? "Scanning…" : ctrl.hasScanned ? "↻ Rescan" : "Scan"}
           </button>
         </div>
       </header>
@@ -121,6 +126,14 @@ export function ScanScreen({ ctrl, title, subtitle, actionTitle = "Move to Trash
         )}
         {ctrl.busy && nonEmpty.length === 0 ? (
           <div className="centered muted">Scanning…</div>
+        ) : !ctrl.hasScanned ? (
+          <div className="centered muted">
+            <div className="empty-emoji">🔍</div>
+            <div>Ready when you are.</div>
+            <button className="primary" onClick={() => ctrl.rescan()}>
+              Scan now
+            </button>
+          </div>
         ) : nonEmpty.length === 0 ? (
           <div className="centered muted">
             <div className="empty-emoji">{needsFda && !fdaGranted ? "🔒" : "✓"}</div>

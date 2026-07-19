@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useScan } from "../useScan";
+import { useIsActive } from "../active";
 import { ScanScreen } from "../components/ScanScreen";
 
 export function NodeModulesScreen() {
@@ -30,8 +31,10 @@ export function NodeModulesScreen() {
     }
   }, [ctrl]);
 
-  // ⌘O opens the folder picker on this tab.
+  // ⌘O opens the folder picker — only while this tab is visible.
+  const active = useIsActive();
   useEffect(() => {
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "o") {
         e.preventDefault();
@@ -40,7 +43,7 @@ export function NodeModulesScreen() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pick]);
+  }, [pick, active]);
 
   const toggleExtra = async (value: boolean) => {
     setIncludeExtra(value);

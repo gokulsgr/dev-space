@@ -10,6 +10,9 @@ export interface ScanController {
   sections: ScanSection[];
   selection: Set<string>;
   busy: boolean;
+  /** False until the first scan is run — lets the UI show a "Scan" call to
+   *  action instead of auto-scanning when a tab opens. */
+  hasScanned: boolean;
   status: string;
   selectedItems: ScanItem[];
   selectedBytes: number;
@@ -40,6 +43,7 @@ export function useScan(scan: () => Promise<ScanSection[]>, apply?: ApplyFn): Sc
   const [sections, setSections] = useState<ScanSection[]>([]);
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [hasScanned, setHasScanned] = useState(false);
   const [status, setStatus] = useState("");
 
   const allItems = useMemo(() => sections.flatMap((s) => s.items), [sections]);
@@ -61,6 +65,7 @@ export function useScan(scan: () => Promise<ScanSection[]>, apply?: ApplyFn): Sc
 
   const rescan = useCallback(async () => {
     setBusy(true);
+    setHasScanned(true);
     setStatus("Scanning…");
     setSelection(new Set());
     try {
@@ -133,6 +138,7 @@ export function useScan(scan: () => Promise<ScanSection[]>, apply?: ApplyFn): Sc
     sections,
     selection,
     busy,
+    hasScanned,
     status,
     selectedItems,
     selectedBytes,

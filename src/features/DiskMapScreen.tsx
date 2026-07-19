@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { api, formatBytes } from "../api";
 import { squarify } from "./squarify";
 import type { TreeNode } from "../types";
@@ -24,8 +24,11 @@ export function DiskMapScreen() {
   rootRef.current = root;
   minRef.current = minBytes;
 
+  const [hasScanned, setHasScanned] = useState(false);
+
   const scan = useCallback(async () => {
     setBusy(true);
+    setHasScanned(true);
     setSelected(null);
     try {
       const t = await api.scanDiskMap(rootRef.current, minRef.current);
@@ -36,10 +39,7 @@ export function DiskMapScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    void scan();
-  }, [scan]);
-
+  // No auto-scan — the user presses Scan (a full home scan can be slow).
   const current = stack[stack.length - 1] ?? tree;
 
   const pick = async () => {
@@ -87,8 +87,8 @@ export function DiskMapScreen() {
             ))}
           </select>
           <button onClick={pick}>📁 Folder</button>
-          <button onClick={() => void scan()} disabled={busy}>
-            ↻ Rescan
+          <button className={hasScanned ? "" : "primary"} onClick={() => void scan()} disabled={busy}>
+            {busy ? "Scanning…" : hasScanned ? "↻ Rescan" : "Scan"}
           </button>
         </div>
       </header>
@@ -109,6 +109,14 @@ export function DiskMapScreen() {
       <div className="screen-body diskmap-body">
         {busy ? (
           <div className="centered muted">Scanning… (a full home scan can take a moment)</div>
+        ) : !hasScanned ? (
+          <div className="centered muted">
+            <div className="empty-emoji">🗺️</div>
+            <div>Map your home folder (or pick another) to see what's using space.</div>
+            <button className="primary" onClick={() => void scan()}>
+              Scan disk
+            </button>
+          </div>
         ) : !current || current.children.length === 0 ? (
           <div className="centered muted">
             <div className="empty-emoji">🗺️</div>

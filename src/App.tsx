@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FEATURES } from "./features/registry";
 import { FullDiskAccessGate } from "./components/FullDiskAccessGate";
 import { NavContext } from "./nav";
+import { ActiveContext } from "./active";
 import { api } from "./api";
 import "./App.css";
 
@@ -37,8 +38,6 @@ export default function App() {
     );
   }
 
-  const active = FEATURES.find((f) => f.id === activeId) ?? FEATURES[0];
-
   return (
     <NavContext.Provider value={setActiveId}>
     <div className="app">
@@ -52,7 +51,7 @@ export default function App() {
               onClick={() => setActiveId(f.id)}
             >
               <span className="nav-icon">{f.icon}</span>
-              {f.title}
+              <span className="nav-label">{f.title}</span>
             </li>
           ))}
         </ul>
@@ -61,10 +60,15 @@ export default function App() {
         </button>
       </nav>
       <main className="detail">
-        {/* key remounts the screen per tab so each gets a fresh scan */}
-        <div key={active.id} className="detail-inner">
-          {active.render()}
-        </div>
+        {/* All tabs stay mounted so their scan results & selection persist when
+            you switch away and back. Only the active one is shown. */}
+        {FEATURES.map((f) => (
+          <ActiveContext.Provider key={f.id} value={f.id === activeId}>
+            <div className="detail-inner" style={{ display: f.id === activeId ? "flex" : "none" }}>
+              {f.render()}
+            </div>
+          </ActiveContext.Provider>
+        ))}
       </main>
     </div>
     </NavContext.Provider>

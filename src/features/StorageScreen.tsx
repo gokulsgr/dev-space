@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, formatBytes } from "../api";
 import { useNavigate } from "../nav";
+import { useIsActive } from "../active";
 import type { StorageOverview } from "../types";
 
 /** Whole-disk dashboard: capacity bar + reclaimable summary + category
@@ -8,11 +9,14 @@ import type { StorageOverview } from "../types";
 export function StorageScreen() {
   const [data, setData] = useState<StorageOverview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [hasScanned, setHasScanned] = useState(false);
   const [fdaGranted, setFdaGranted] = useState(true);
   const navigate = useNavigate();
+  const active = useIsActive();
 
   const load = useCallback(async () => {
     setBusy(true);
+    setHasScanned(true);
     try {
       setData(await api.storageOverview());
     } finally {
@@ -20,13 +24,14 @@ export function StorageScreen() {
     }
   }, []);
 
+  // No auto-load — the user presses Measure. Only track FDA while visible.
   useEffect(() => {
-    void load();
+    if (!active) return;
     const check = () => void api.fullDiskAccessGranted().then(setFdaGranted);
     check();
     window.addEventListener("focus", check);
     return () => window.removeEventListener("focus", check);
-  }, [load]);
+  }, [active]);
 
   const usedPct = data && data.totalBytes > 0 ? (data.usedBytes / data.totalBytes) * 100 : 0;
 
@@ -37,8 +42,8 @@ export function StorageScreen() {
           <h1>Storage</h1>
           <p className="muted">Where your disk space is going, and what DevSpace can reclaim.</p>
         </div>
-        <button onClick={() => void load()} disabled={busy}>
-          ↻ Rescan
+        <button className={hasScanned ? "" : "primary"} onClick={() => void load()} disabled={busy}>
+          {busy ? "Measuring…" : hasScanned ? "↻ Rescan" : "Measure"}
         </button>
       </header>
 
@@ -54,8 +59,18 @@ export function StorageScreen() {
             </button>
           </div>
         )}
-        {!data ? (
+        {busy ? (
           <div className="centered muted">Measuring disk…</div>
+        ) : !hasScanned ? (
+          <div className="centered muted">
+            <div className="empty-emoji">💾</div>
+            <div>See where your space is going.</div>
+            <button className="primary" onClick={() => void load()}>
+              Measure disk
+            </button>
+          </div>
+        ) : !data ? (
+          <div className="centered muted">No data.</div>
         ) : (
           <>
             <div className="capacity-card">
