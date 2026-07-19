@@ -1,7 +1,8 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, formatBytes } from "../api";
 import { squarify } from "./squarify";
-import type { TreeNode } from "../types";
+import { useIsActive } from "../active";
+import type { TreeNode, VolumeInfo } from "../types";
 
 const THRESHOLDS = [
   { label: "Detail: 5 MB+", bytes: 5_000_000 },
@@ -18,6 +19,9 @@ export function DiskMapScreen() {
   const [hover, setHover] = useState<TreeNode | null>(null);
   const [minBytes, setMinBytes] = useState(THRESHOLDS[0].bytes);
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<"treemap" | "sunburst">("treemap");
+  const [roots, setRoots] = useState<VolumeInfo[]>([]);
+  const active = useIsActive();
 
   const rootRef = useRef<string | null>(root);
   const minRef = useRef(minBytes);
@@ -25,6 +29,11 @@ export function DiskMapScreen() {
   minRef.current = minBytes;
 
   const [hasScanned, setHasScanned] = useState(false);
+
+  // Available roots (Home + mounted volumes) — cheap, load once when visible.
+  useEffect(() => {
+    if (active && roots.length === 0) void api.listRoots().then(setRoots);
+  }, [active, roots.length]);
 
   // `preservePath` keeps the current drill position after a delete by re-walking
   // the freshly-scanned tree along the same folder names. A plain scan (Scan
@@ -102,6 +111,28 @@ export function DiskMapScreen() {
     await runScan(stack.slice(0, -1).map((n) => n.name)); // drop into parent
   };
 
+  const chooseRoot = async (path: string) => {
+    setRoot(path);
+    rootRef.current = path;
+    await scan();
+  };
+
+  // Spacebar previews the selected item (or current folder) via Quick Look.
+  const previewTarget = selected?.path ? selected : canTrashCurrent ? current : null;
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el?.tagName === "INPUT" || el?.tagName === "SELECT") return;
+      if (e.key === " " && previewTarget?.path) {
+        e.preventDefault();
+        api.quickLook(previewTarget.path);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active, previewTarget]);
+
   return (
     <div className="screen">
       <header className="screen-header">
@@ -112,6 +143,35 @@ export function DiskMapScreen() {
           </p>
         </div>
         <div className="header-controls">
+          <div className="segmented">
+            <button
+              className={view === "treemap" ? "seg on" : "seg"}
+              onClick={() => setView("treemap")}
+            >
+              ▦ Treemap
+            </button>
+            <button
+              className={view === "sunburst" ? "seg on" : "seg"}
+              onClick={() => setView("sunburst")}
+            >
+              ◍ Sunburst
+            </button>
+          </div>
+          {roots.length > 1 && (
+            <select
+              value={root ?? ""}
+              onChange={(e) => e.target.value && void chooseRoot(e.target.value)}
+            >
+              <option value="">Home</option>
+              {roots
+                .filter((r) => r.name !== "Home")
+                .map((r) => (
+                  <option key={r.path} value={r.path}>
+                    {r.name}
+                  </option>
+                ))}
+            </select>
+          )}
           <select value={minBytes} onChange={(e) => void changeThreshold(Number(e.target.value))}>
             {THRESHOLDS.map((t) => (
               <option key={t.bytes} value={t.bytes}>
@@ -155,6 +215,14 @@ export function DiskMapScreen() {
             <div className="empty-emoji">🗺️</div>
             Nothing large enough to map here. Try a lower detail threshold or another folder.
           </div>
+        ) : view === "sunburst" ? (
+          <Sunburst
+            node={current}
+            selected={selected}
+            onHover={setHover}
+            onSelect={setSelected}
+            onDrill={drillInto}
+          />
         ) : (
           <Treemap
             node={current}
@@ -174,14 +242,15 @@ export function DiskMapScreen() {
                   ? ` · ${((hover.sizeBytes / current.sizeBytes) * 100).toFixed(1)}%`
                   : ""
               }`
-            : "Click a folder to open it · click a file to select it"}
+            : "Click a folder to open it · click a file to select · Space to preview"}
         </span>
         <span className="spacer" />
         {selected?.path ? (
           <>
-            <span className="mono ellipsis" style={{ maxWidth: 240 }}>
+            <span className="mono ellipsis" style={{ maxWidth: 220 }}>
               {selected.name} · {formatBytes(selected.sizeBytes)}
             </span>
+            <button onClick={() => api.quickLook(selected.path)}>Preview</button>
             <button onClick={() => api.revealInFinder(selected.path)}>Reveal</button>
             <button className="danger" onClick={() => void trashSelected()}>
               Move to Trash
@@ -284,4 +353,102 @@ function colorFor(n: TreeNode): string {
   for (let i = 0; i < n.name.length; i++) hash = (hash * 31 + n.name.charCodeAt(i)) | 0;
   const hue = Math.abs(hash) % 360;
   return n.isDir ? `hsl(${hue} 55% 48%)` : `hsl(${hue} 35% 42%)`;
+}
+
+// ---------------------------------------------------------------------------
+// Sunburst (DaisyDisk-style concentric rings)
+
+interface Seg {
+  node: TreeNode;
+  depth: number;
+  a0: number;
+  a1: number;
+}
+
+const MAX_RINGS = 4;
+const MIN_ANGLE = 0.02; // radians — skip slivers too thin to see/click
+
+function Sunburst({ node, selected, onHover, onSelect, onDrill }: TreemapProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setBox({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const size = Math.max(0, Math.min(box.w, box.h) - 16);
+  const cx = size / 2;
+  const cy = size / 2;
+  const ring = size / 2 / (MAX_RINGS + 1);
+
+  const segs: Seg[] = [];
+  const layout = (n: TreeNode, depth: number, a0: number, a1: number) => {
+    if (depth > MAX_RINGS) return;
+    const total = n.children.reduce((s, c) => s + c.sizeBytes, 0) || 1;
+    let a = a0;
+    for (const c of n.children) {
+      const span = ((a1 - a0) * c.sizeBytes) / total;
+      const ca1 = a + span;
+      if (span >= MIN_ANGLE) {
+        segs.push({ node: c, depth, a0: a, a1: ca1 });
+        if (c.isDir && c.children.length) layout(c, depth + 1, a, ca1);
+      }
+      a = ca1;
+    }
+  };
+  if (size > 0) layout(node, 1, 0, Math.PI * 2);
+
+  return (
+    <div className="treemap sunburst-wrap" ref={ref} onMouseLeave={() => onHover(null)}>
+      {size > 0 && (
+        <svg width={size} height={size} style={{ display: "block", margin: "0 auto" }}>
+          {segs.map((s) => {
+            const n = s.node;
+            const isSel = selected?.path === n.path && !!n.path;
+            return (
+              <path
+                key={(n.path || n.name) + s.depth + s.a0}
+                d={arc(cx, cy, ring * s.depth, ring * (s.depth + 1), s.a0, s.a1)}
+                fill={colorFor(n)}
+                stroke={isSel ? "#fff" : "rgba(0,0,0,0.3)"}
+                strokeWidth={isSel ? 2 : 0.5}
+                className="sun-seg"
+                onMouseEnter={() => onHover(n)}
+                onClick={() => {
+                  if (n.isDir && n.path) onDrill(n);
+                  else if (n.path) onSelect(n);
+                }}
+              >
+                <title>{`${n.name} — ${formatBytes(n.sizeBytes)}`}</title>
+              </path>
+            );
+          })}
+          <circle cx={cx} cy={cy} r={ring * 0.92} fill="var(--panel-solid)" stroke="var(--border)" />
+          <text x={cx} y={cy - 4} textAnchor="middle" className="sun-center-name">
+            {node.name}
+          </text>
+          <text x={cx} y={cy + 12} textAnchor="middle" className="sun-center-size">
+            {formatBytes(node.sizeBytes)}
+          </text>
+        </svg>
+      )}
+    </div>
+  );
+}
+
+/** SVG arc path for a ring segment. Angles start at 12 o'clock, clockwise. */
+function arc(cx: number, cy: number, rIn: number, rOut: number, a0: number, a1: number): string {
+  const pt = (r: number, a: number) => [cx + r * Math.cos(a - Math.PI / 2), cy + r * Math.sin(a - Math.PI / 2)];
+  const large = a1 - a0 > Math.PI ? 1 : 0;
+  const [x0, y0] = pt(rOut, a0);
+  const [x1, y1] = pt(rOut, a1);
+  const [x2, y2] = pt(rIn, a1);
+  const [x3, y3] = pt(rIn, a0);
+  return `M${x0},${y0} A${rOut},${rOut} 0 ${large} 1 ${x1},${y1} L${x2},${y2} A${rIn},${rIn} 0 ${large} 0 ${x3},${y3} Z`;
 }

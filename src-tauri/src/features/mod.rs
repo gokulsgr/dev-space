@@ -15,3 +15,6 @@ pub mod downloads;
 pub mod large_files;
 pub mod trash_bins;
 pub mod diskmap;
+pub mod uninstaller;
+pub mod apps_privacy;
+pub mod startup;

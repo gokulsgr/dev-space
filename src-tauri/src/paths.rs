@@ -30,6 +30,26 @@ pub fn downloads() -> PathBuf {
     home().join("Downloads")
 }
 
+/// Mounted external/secondary volumes under /Volumes (excludes the boot volume
+/// symlink). Each returned as (display name, path).
+pub fn volumes() -> Vec<(String, PathBuf)> {
+    let mut out = Vec::new();
+    if let Ok(rd) = std::fs::read_dir("/Volumes") {
+        for entry in rd.filter_map(Result::ok) {
+            let p = entry.path();
+            // Skip the "/Volumes/Macintosh HD" symlink back to /.
+            if p.read_link().is_ok() {
+                continue;
+            }
+            if p.is_dir() {
+                out.push((entry.file_name().to_string_lossy().into_owned(), p));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
 /// The user's main Trash folder.
 pub fn trash() -> PathBuf {
     home().join(".Trash")

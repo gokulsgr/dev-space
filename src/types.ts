@@ -51,3 +51,15 @@ export interface TreeNode {
   isDir: boolean;
   children: TreeNode[];
 }
+
+export interface AppEntry {
+  name: string;
+  bundleId: string;
+  path: string;
+  sizeBytes: number;
+}
+
+export interface VolumeInfo {
+  name: string;
+  path: string;
+}

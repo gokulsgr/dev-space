@@ -16,7 +16,9 @@ mod trash_cmd;
 
 use features::diskmap::TreeNode;
 use features::storage::StorageOverview;
+use features::uninstaller::AppEntry;
 use models::{ScanSection, TrashOutcome};
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 use trash_cmd::TrashTarget;
 
@@ -141,6 +143,56 @@ fn reveal_in_finder(path: String) {
     let _ = std::process::Command::new("/usr/bin/open").arg("-R").arg(path).spawn();
 }
 
+/// Shows the macOS Quick Look preview for a file (`qlmanage -p`).
+#[tauri::command]
+fn quick_look(path: String) {
+    let _ = std::process::Command::new("/usr/bin/qlmanage").arg("-p").arg(path).spawn();
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VolumeInfo {
+    name: String,
+    path: String,
+}
+
+/// Roots the Disk Map can scan: Home plus any mounted external volumes.
+#[tauri::command]
+fn list_roots() -> Vec<VolumeInfo> {
+    let mut roots = vec![VolumeInfo {
+        name: "Home".into(),
+        path: paths::home().to_string_lossy().into_owned(),
+    }];
+    for (name, path) in paths::volumes() {
+        roots.push(VolumeInfo { name, path: path.to_string_lossy().into_owned() });
+    }
+    roots
+}
+
+// MARK: Uninstaller
+
+#[tauri::command]
+async fn list_apps() -> Vec<AppEntry> {
+    blocking(features::uninstaller::list_apps).await
+}
+
+#[tauri::command]
+async fn app_files(app_path: String, bundle_id: String, name: String) -> Vec<ScanSection> {
+    blocking(move || features::uninstaller::app_files(app_path, bundle_id, name)).await
+}
+
+// MARK: Apps & Privacy / Startup
+
+#[tauri::command]
+async fn scan_apps_privacy() -> Vec<ScanSection> {
+    blocking(features::apps_privacy::scan_sections).await
+}
+
+#[tauri::command]
+async fn scan_startup() -> Vec<ScanSection> {
+    blocking(features::startup::scan_sections).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -165,6 +217,12 @@ pub fn run() {
             path_size,
             scan_disk_map,
             reveal_in_finder,
+            quick_look,
+            list_roots,
+            list_apps,
+            app_files,
+            scan_apps_privacy,
+            scan_startup,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -189,6 +247,9 @@ mod smoke {
         let _ = crate::features::trash_bins::scan_sections();
         let _ = crate::features::large_files::scan_sections(Some("/no/such/xyz".into()), 100_000_000);
         let _ = crate::features::diskmap::build(Some("/no/such/xyz".into()), 5_000_000);
+        let _ = crate::features::uninstaller::list_apps();
+        let _ = crate::features::apps_privacy::scan_sections();
+        let _ = crate::features::startup::scan_sections();
         // node_modules with a missing root must return empty, not panic.
         let empty = crate::features::node_modules::scan_sections("/no/such/path/xyz", false);
         assert!(empty.is_empty());

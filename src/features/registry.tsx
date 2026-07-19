@@ -10,6 +10,8 @@ import {
   LargeFilesScreen,
   TrashBinsScreen,
 } from "./StorageScreens";
+import { UninstallerScreen } from "./UninstallerScreen";
+import { AppsPrivacyScreen, StartupScreen } from "./MoreScreens";
 
 export interface FeatureTab {
   id: string;
@@ -32,8 +34,11 @@ export const FEATURES: FeatureTab[] = [
   { id: "xcode", title: "Xcode", icon: "🔨", render: () => <XcodeScreen /> },
   { id: "node", title: "node_modules", icon: "📦", render: () => <NodeModulesScreen /> },
   { id: "junk", title: "System Junk", icon: "🧽", render: () => <SystemJunkScreen /> },
+  { id: "privacy", title: "Apps & Privacy", icon: "🕵️", render: () => <AppsPrivacyScreen /> },
   { id: "large", title: "Large & Old Files", icon: "🗂️", render: () => <LargeFilesScreen /> },
   { id: "downloads", title: "Downloads", icon: "⬇️", render: () => <DownloadsScreen /> },
+  { id: "uninstaller", title: "Uninstaller", icon: "📦", render: () => <UninstallerScreen /> },
+  { id: "startup", title: "Startup Items", icon: "🚀", render: () => <StartupScreen /> },
   { id: "trash", title: "Trash Bins", icon: "🗑️", render: () => <TrashBinsScreen /> },
   { id: "toolchains", title: "Toolchains", icon: "🧰", render: () => <ToolchainsScreen /> },
   { id: "npm", title: "npm Globals", icon: "🌐", render: () => <NpmGlobalsScreen /> },

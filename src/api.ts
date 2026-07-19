@@ -3,7 +3,15 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { ScanSection, StorageOverview, TreeNode, TrashOutcome, TrashTarget } from "./types";
+import type {
+  AppEntry,
+  ScanSection,
+  StorageOverview,
+  TreeNode,
+  TrashOutcome,
+  TrashTarget,
+  VolumeInfo,
+} from "./types";
 
 export const api = {
   fullDiskAccessGranted: () => invoke<boolean>("full_disk_access_granted"),
@@ -30,6 +38,14 @@ export const api = {
   scanDiskMap: (root: string | null, minBytes: number) =>
     invoke<TreeNode | null>("scan_disk_map", { root, minBytes }),
   revealInFinder: (path: string) => invoke<void>("reveal_in_finder", { path }),
+  quickLook: (path: string) => invoke<void>("quick_look", { path }),
+  listRoots: () => invoke<VolumeInfo[]>("list_roots"),
+
+  listApps: () => invoke<AppEntry[]>("list_apps"),
+  appFiles: (appPath: string, bundleId: string, name: string) =>
+    invoke<ScanSection[]>("app_files", { appPath, bundleId, name }),
+  scanAppsPrivacy: () => invoke<ScanSection[]>("scan_apps_privacy"),
+  scanStartup: () => invoke<ScanSection[]>("scan_startup"),
 
   trashItems: (targets: TrashTarget[]) => invoke<TrashOutcome[]>("trash_items", { targets }),
 

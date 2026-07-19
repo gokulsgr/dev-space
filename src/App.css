@@ -407,6 +407,50 @@ kbd {
   display: inline-block;
 }
 
+/* Inputs / segmented / misc controls -------------------------------------- */
+input.search {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  min-width: 150px;
+}
+input.search::placeholder { color: var(--muted); }
+.chev { color: var(--muted); font-size: 18px; margin-left: 4px; }
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.segmented .seg {
+  border: none;
+  background: none;
+  backdrop-filter: none;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.segmented .seg:hover { background: none; transform: none; color: var(--text); }
+.segmented .seg.on {
+  background: var(--grad);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(124, 92, 255, 0.4);
+}
+
+/* Sunburst */
+.sunburst-wrap { display: flex; align-items: center; justify-content: center; }
+.sun-seg { cursor: pointer; transition: filter 0.1s ease; }
+.sun-seg:hover { filter: brightness(1.2); }
+.sun-center-name { fill: var(--text); font-size: 13px; font-weight: 700; }
+.sun-center-size { fill: var(--muted); font-size: 11px; }
+
 /* Disk Map / treemap ------------------------------------------------------- */
 .breadcrumb {
   display: flex;
