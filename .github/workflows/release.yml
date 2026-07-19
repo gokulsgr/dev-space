@@ -1,0 +1,84 @@
+name: Release
+
+# Push a version tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`) to build
+# the app, publish a GitHub Release with the .dmg, and bump the Homebrew cask.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: macos-14 # Apple Silicon → produces the aarch64 .dmg
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build app + publish GitHub Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "DevSpace ${{ github.ref_name }}"
+          releaseBody: |
+            Install (Apple Silicon):
+            ```
+            brew install --cask gokulsgr/tap/devspace
+            xattr -dr com.apple.quarantine /Applications/DevSpace.app
+            open -a DevSpace
+            ```
+            See DEPLOY.md for details and troubleshooting.
+          releaseDraft: false
+          prerelease: false
+
+  update-tap:
+    needs: build-release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Bump the Homebrew cask
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAP_TOKEN:-}" ]; then
+            echo "TAP_TOKEN secret not set — skipping cask bump. Update the cask manually (DEPLOY.md §3)."
+            exit 0
+          fi
+
+          VER="${GITHUB_REF_NAME#v}"
+          DMG="DevSpace_${VER}_aarch64.dmg"
+          URL="https://github.com/gokulsgr/dev-space/releases/download/${GITHUB_REF_NAME}/${DMG}"
+
+          # The release asset may take a moment to appear after build-release.
+          for i in $(seq 1 12); do
+            if curl -fsSL "$URL" -o "$DMG"; then break; fi
+            echo "waiting for release asset ($i)…"; sleep 10
+          done
+
+          SHA=$(shasum -a 256 "$DMG" | awk '{print $1}')
+          echo "Version $VER  sha256 $SHA"
+
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/gokulsgr/homebrew-tap.git" tap
+          cd tap
+          sed -i -E "s/version \"[^\"]*\"/version \"${VER}\"/" Casks/devspace.rb
+          sed -i -E "s/sha256 \"[^\"]*\"/sha256 \"${SHA}\"/" Casks/devspace.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -am "DevSpace ${VER}"
+          git push

@@ -1,7 +1,7 @@
 [package]
 name = "devspace"
-version = "0.1.0"
-description = "A Tauri App"
+version = "1.0.0"
+description = "Native macOS storage cleaner for developers"
 authors = ["you"]
 edition = "2021"
 

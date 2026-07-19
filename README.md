@@ -21,9 +21,15 @@ Built with **Tauri + React + TypeScript** (Rust backend). Ships as a tiny notari
 DevSpace is distributed through a **Homebrew cask tap** — the natural fit since we're all developers. See [DISTRIBUTION.md](DISTRIBUTION.md) for the one-time tap setup.
 
 ```bash
-brew install --cask gokulsgr/tap/devspace   # first install
-brew upgrade --cask devspace                 # get the latest whenever a new feature ships
+brew trust --cask gokulsgr/tap/devspace              # only if your Homebrew enforces tap trust
+brew install --cask gokulsgr/tap/devspace            # first install
+xattr -dr com.apple.quarantine /Applications/DevSpace.app  # unsigned app, run once
+open -a DevSpace
+
+brew upgrade --cask devspace                          # get the latest whenever a new feature ships
 ```
+
+Apple Silicon only. Full deploy + release playbook: [DEPLOY.md](DEPLOY.md).
 
 First launch: macOS will ask you to grant **Full Disk Access** (System Settings › Privacy & Security). This is required to scan `~/Library` and developer caches. DevSpace works partially without it.
 
