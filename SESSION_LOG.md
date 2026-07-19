@@ -86,6 +86,8 @@ Machine reality that shaped scanners: **nvm is a shell function, not a binary**
     Uninstaller, Apps & Privacy, Startup Items.
 11. **Deployed:** GitHub Release v0.1.0 + Homebrew tap; verified clean-room
     `brew install`. Added GitHub Actions release workflow.
+12. **v1.0.0** cut (version bumped in the 3 files); release published; tap cask
+    bumped; `brew upgrade --cask devspace` verified 0.1.0 → 1.0.0.
 
 ## Verification status
 
