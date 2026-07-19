@@ -3,14 +3,26 @@ import { FEATURES } from "./features/registry";
 import { FullDiskAccessGate } from "./components/FullDiskAccessGate";
 import { NavContext } from "./nav";
 import { ActiveContext } from "./active";
+import { applyTheme, loadTheme, type Theme } from "./theme";
 import { api } from "./api";
 import "./App.css";
+
+const THEMES: { id: Theme; icon: string; label: string }[] = [
+  { id: "system", icon: "🌓", label: "System" },
+  { id: "light", icon: "☀️", label: "Light" },
+  { id: "dark", icon: "🌙", label: "Dark" },
+];
 
 const GATE_KEY = "devspace.sawFdaGate";
 
 export default function App() {
   const [sawGate, setSawGate] = useState(() => localStorage.getItem(GATE_KEY) === "1");
   const [activeId, setActiveId] = useState(FEATURES[0].id);
+  const [theme, setTheme] = useState<Theme>(() => loadTheme());
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
 
   // ⌘1–⌘5 switch tabs.
   useEffect(() => {
@@ -55,6 +67,18 @@ export default function App() {
             </li>
           ))}
         </ul>
+        <div className="theme-switch">
+          {THEMES.map((t) => (
+            <button
+              key={t.id}
+              className={theme === t.id ? "theme-btn on" : "theme-btn"}
+              title={t.label}
+              onClick={() => setTheme(t.id)}
+            >
+              {t.icon}
+            </button>
+          ))}
+        </div>
         <button className="fda-link" onClick={() => api.openFullDiskAccessSettings()}>
           🔒 Full Disk Access…
         </button>
