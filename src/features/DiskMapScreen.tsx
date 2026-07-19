@@ -1,0 +1,233 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { api, formatBytes } from "../api";
+import { squarify } from "./squarify";
+import type { TreeNode } from "../types";
+
+const THRESHOLDS = [
+  { label: "Detail: 5 MB+", bytes: 5_000_000 },
+  { label: "Detail: 20 MB+", bytes: 20_000_000 },
+  { label: "Detail: 100 MB+", bytes: 100_000_000 },
+];
+
+/** DaisyDisk/GrandPerspective-style treemap: one scan, then drill-down + trash. */
+export function DiskMapScreen() {
+  const [root, setRoot] = useState<string | null>(null);
+  const [tree, setTree] = useState<TreeNode | null>(null);
+  const [stack, setStack] = useState<TreeNode[]>([]); // path from root to current
+  const [selected, setSelected] = useState<TreeNode | null>(null);
+  const [hover, setHover] = useState<TreeNode | null>(null);
+  const [minBytes, setMinBytes] = useState(THRESHOLDS[0].bytes);
+  const [busy, setBusy] = useState(false);
+
+  const rootRef = useRef<string | null>(root);
+  const minRef = useRef(minBytes);
+  rootRef.current = root;
+  minRef.current = minBytes;
+
+  const scan = useCallback(async () => {
+    setBusy(true);
+    setSelected(null);
+    try {
+      const t = await api.scanDiskMap(rootRef.current, minRef.current);
+      setTree(t);
+      setStack(t ? [t] : []);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void scan();
+  }, [scan]);
+
+  const current = stack[stack.length - 1] ?? tree;
+
+  const pick = async () => {
+    const chosen = await api.pickFolder();
+    if (chosen) {
+      setRoot(chosen);
+      rootRef.current = chosen;
+      await scan();
+    }
+  };
+
+  const changeThreshold = async (bytes: number) => {
+    setMinBytes(bytes);
+    minRef.current = bytes;
+    await scan();
+  };
+
+  const drillInto = (node: TreeNode) => {
+    if (node.isDir && node.path) setStack((s) => [...s, node]);
+  };
+  const jumpTo = (index: number) => setStack((s) => s.slice(0, index + 1));
+
+  const trashSelected = async () => {
+    if (!selected?.path) return;
+    await api.trashItems([{ id: selected.path, path: selected.path }]);
+    setSelected(null);
+    await scan();
+  };
+
+  return (
+    <div className="screen">
+      <header className="screen-header">
+        <div>
+          <h1>Disk Map</h1>
+          <p className="muted">
+            {current ? `${current.name} — ${formatBytes(current.sizeBytes)}` : "Visualize what's using space."}
+          </p>
+        </div>
+        <div className="header-controls">
+          <select value={minBytes} onChange={(e) => void changeThreshold(Number(e.target.value))}>
+            {THRESHOLDS.map((t) => (
+              <option key={t.bytes} value={t.bytes}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+          <button onClick={pick}>📁 Folder</button>
+          <button onClick={() => void scan()} disabled={busy}>
+            ↻ Rescan
+          </button>
+        </div>
+      </header>
+
+      {stack.length > 0 && (
+        <div className="breadcrumb">
+          {stack.map((node, i) => (
+            <span key={node.path || i}>
+              {i > 0 && <span className="crumb-sep">›</span>}
+              <button className="link-button" onClick={() => jumpTo(i)}>
+                {node.name}
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="screen-body diskmap-body">
+        {busy ? (
+          <div className="centered muted">Scanning… (a full home scan can take a moment)</div>
+        ) : !current || current.children.length === 0 ? (
+          <div className="centered muted">
+            <div className="empty-emoji">🗺️</div>
+            Nothing large enough to map here. Try a lower detail threshold or another folder.
+          </div>
+        ) : (
+          <Treemap
+            node={current}
+            selected={selected}
+            onHover={setHover}
+            onSelect={setSelected}
+            onDrill={drillInto}
+          />
+        )}
+      </div>
+
+      <footer className="action-bar">
+        <span className="muted small ellipsis">
+          {hover
+            ? `${hover.name} — ${formatBytes(hover.sizeBytes)}${
+                current && current.sizeBytes > 0
+                  ? ` · ${((hover.sizeBytes / current.sizeBytes) * 100).toFixed(1)}%`
+                  : ""
+              }`
+            : "Click a folder to drill in · click a file to select"}
+        </span>
+        <span className="spacer" />
+        {selected?.path && (
+          <>
+            <span className="mono ellipsis" style={{ maxWidth: 260 }}>
+              {selected.name} · {formatBytes(selected.sizeBytes)}
+            </span>
+            <button onClick={() => api.revealInFinder(selected.path)}>Reveal in Finder</button>
+            <button className="danger" onClick={() => void trashSelected()}>
+              Move to Trash
+            </button>
+          </>
+        )}
+      </footer>
+    </div>
+  );
+}
+
+interface TreemapProps {
+  node: TreeNode;
+  selected: TreeNode | null;
+  onHover: (n: TreeNode | null) => void;
+  onSelect: (n: TreeNode) => void;
+  onDrill: (n: TreeNode) => void;
+}
+
+function Treemap({ node, selected, onHover, onSelect, onDrill }: TreemapProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const tiles =
+    size.w > 0 && size.h > 0
+      ? squarify(
+          node.children.map((c) => ({ value: c.sizeBytes, item: c })),
+          { x: 0, y: 0, w: size.w, h: size.h },
+        )
+      : [];
+
+  return (
+    <div className="treemap" ref={ref} onMouseLeave={() => onHover(null)}>
+      {tiles.map((t) => {
+        const n = t.item;
+        const isSel = selected?.path === n.path && !!n.path;
+        const labelled = t.w > 46 && t.h > 22;
+        return (
+          <div
+            key={n.path || n.name}
+            className={`tile ${n.isDir ? "dir" : "file"} ${isSel ? "sel" : ""} ${n.path ? "" : "agg"}`}
+            style={{
+              left: t.x,
+              top: t.y,
+              width: Math.max(0, t.w - 2),
+              height: Math.max(0, t.h - 2),
+              background: colorFor(n),
+            }}
+            title={`${n.name} — ${formatBytes(n.sizeBytes)}`}
+            onMouseEnter={() => onHover(n)}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (n.path) onSelect(n);
+            }}
+            onDoubleClick={() => onDrill(n)}
+          >
+            {labelled && (
+              <div className="tile-label">
+                <div className="tile-name ellipsis">
+                  {n.isDir ? "📁 " : ""}
+                  {n.name}
+                </div>
+                <div className="tile-size">{formatBytes(n.sizeBytes)}</div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Stable per-name hue so the map looks consistent across rescans. */
+function colorFor(n: TreeNode): string {
+  if (!n.path) return "rgba(120,120,128,0.25)"; // aggregate "smaller items"
+  let hash = 0;
+  for (let i = 0; i < n.name.length; i++) hash = (hash * 31 + n.name.charCodeAt(i)) | 0;
+  const hue = Math.abs(hash) % 360;
+  return n.isDir ? `hsl(${hue} 55% 48%)` : `hsl(${hue} 35% 42%)`;
+}

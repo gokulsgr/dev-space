@@ -14,6 +14,7 @@ mod scan;
 mod sh;
 mod trash_cmd;
 
+use features::diskmap::TreeNode;
 use features::storage::StorageOverview;
 use models::{ScanSection, TrashOutcome};
 use std::path::{Path, PathBuf};
@@ -128,6 +129,18 @@ async fn path_size(path: String) -> i64 {
     blocking(move || scan::dir_size(Path::new(&path))).await
 }
 
+/// Builds the treemap size tree for the Disk Map tab.
+#[tauri::command]
+async fn scan_disk_map(root: Option<String>, min_bytes: i64) -> Option<TreeNode> {
+    blocking(move || features::diskmap::build(root, min_bytes)).await
+}
+
+/// Reveals a path in Finder (`open -R`). Read-only; no guard needed.
+#[tauri::command]
+fn reveal_in_finder(path: String) {
+    let _ = std::process::Command::new("/usr/bin/open").arg("-R").arg(path).spawn();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -150,6 +163,8 @@ pub fn run() {
             empty_trash_bins,
             trash_items,
             path_size,
+            scan_disk_map,
+            reveal_in_finder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -173,6 +188,7 @@ mod smoke {
         let _ = crate::features::downloads::scan_sections();
         let _ = crate::features::trash_bins::scan_sections();
         let _ = crate::features::large_files::scan_sections(Some("/no/such/xyz".into()), 100_000_000);
+        let _ = crate::features::diskmap::build(Some("/no/such/xyz".into()), 5_000_000);
         // node_modules with a missing root must return empty, not panic.
         let empty = crate::features::node_modules::scan_sections("/no/such/path/xyz", false);
         assert!(empty.is_empty());

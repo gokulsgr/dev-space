@@ -43,3 +43,11 @@ export interface StorageOverview {
   reclaimableBytes: number;
   categories: StorageCategory[];
 }
+
+export interface TreeNode {
+  name: string;
+  path: string;
+  sizeBytes: number;
+  isDir: boolean;
+  children: TreeNode[];
+}

@@ -14,3 +14,4 @@ pub mod system_junk;
 pub mod downloads;
 pub mod large_files;
 pub mod trash_bins;
+pub mod diskmap;

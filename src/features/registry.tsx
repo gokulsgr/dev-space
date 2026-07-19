@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { StorageScreen } from "./StorageScreen";
+import { DiskMapScreen } from "./DiskMapScreen";
 import { XcodeScreen } from "./XcodeScreen";
 import { NodeModulesScreen } from "./NodeModulesScreen";
 import { ToolchainsScreen, NpmGlobalsScreen, OrphansScreen } from "./SimpleScreens";
@@ -27,6 +28,7 @@ export interface FeatureTab {
  */
 export const FEATURES: FeatureTab[] = [
   { id: "storage", title: "Storage", icon: "💾", render: () => <StorageScreen /> },
+  { id: "diskmap", title: "Disk Map", icon: "🗺️", render: () => <DiskMapScreen /> },
   { id: "xcode", title: "Xcode", icon: "🔨", render: () => <XcodeScreen /> },
   { id: "node", title: "node_modules", icon: "📦", render: () => <NodeModulesScreen /> },
   { id: "junk", title: "System Junk", icon: "🧽", render: () => <SystemJunkScreen /> },
