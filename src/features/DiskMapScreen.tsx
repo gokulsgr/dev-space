@@ -26,21 +26,43 @@ export function DiskMapScreen() {
 
   const [hasScanned, setHasScanned] = useState(false);
 
-  const scan = useCallback(async () => {
+  // `preservePath` keeps the current drill position after a delete by re-walking
+  // the freshly-scanned tree along the same folder names. A plain scan (Scan
+  // button, folder pick, threshold change) resets to the root.
+  const runScan = useCallback(async (preservePath: string[] | null) => {
     setBusy(true);
     setHasScanned(true);
     setSelected(null);
     try {
       const t = await api.scanDiskMap(rootRef.current, minRef.current);
       setTree(t);
-      setStack(t ? [t] : []);
+      if (!t) {
+        setStack([]);
+        return;
+      }
+      if (preservePath && preservePath.length > 1) {
+        const restored: TreeNode[] = [t];
+        let cur = t;
+        for (let i = 1; i < preservePath.length; i++) {
+          const next = cur.children.find((c) => c.isDir && c.name === preservePath[i]);
+          if (!next) break;
+          restored.push(next);
+          cur = next;
+        }
+        setStack(restored);
+      } else {
+        setStack([t]);
+      }
     } finally {
       setBusy(false);
     }
   }, []);
 
+  const scan = useCallback(() => runScan(null), [runScan]);
+
   // No auto-scan — the user presses Scan (a full home scan can be slow).
   const current = stack[stack.length - 1] ?? tree;
+  const canTrashCurrent = stack.length > 1 && !!current?.path;
 
   const pick = async () => {
     const chosen = await api.pickFolder();
@@ -58,15 +80,26 @@ export function DiskMapScreen() {
   };
 
   const drillInto = (node: TreeNode) => {
-    if (node.isDir && node.path) setStack((s) => [...s, node]);
+    if (node.isDir && node.path) {
+      setSelected(null);
+      setStack((s) => [...s, node]);
+    }
   };
-  const jumpTo = (index: number) => setStack((s) => s.slice(0, index + 1));
+  const jumpTo = (index: number) => {
+    setSelected(null);
+    setStack((s) => s.slice(0, index + 1));
+  };
 
   const trashSelected = async () => {
     if (!selected?.path) return;
     await api.trashItems([{ id: selected.path, path: selected.path }]);
-    setSelected(null);
-    await scan();
+    await runScan(stack.map((n) => n.name)); // stay where we are
+  };
+
+  const trashCurrentFolder = async () => {
+    if (!canTrashCurrent || !current?.path) return;
+    await api.trashItems([{ id: current.path, path: current.path }]);
+    await runScan(stack.slice(0, -1).map((n) => n.name)); // drop into parent
   };
 
   return (
@@ -141,19 +174,31 @@ export function DiskMapScreen() {
                   ? ` · ${((hover.sizeBytes / current.sizeBytes) * 100).toFixed(1)}%`
                   : ""
               }`
-            : "Click a folder to drill in · click a file to select"}
+            : "Click a folder to open it · click a file to select it"}
         </span>
         <span className="spacer" />
-        {selected?.path && (
+        {selected?.path ? (
           <>
-            <span className="mono ellipsis" style={{ maxWidth: 260 }}>
+            <span className="mono ellipsis" style={{ maxWidth: 240 }}>
               {selected.name} · {formatBytes(selected.sizeBytes)}
             </span>
-            <button onClick={() => api.revealInFinder(selected.path)}>Reveal in Finder</button>
+            <button onClick={() => api.revealInFinder(selected.path)}>Reveal</button>
             <button className="danger" onClick={() => void trashSelected()}>
               Move to Trash
             </button>
           </>
+        ) : (
+          canTrashCurrent && (
+            <>
+              <span className="mono ellipsis" style={{ maxWidth: 240 }}>
+                📁 {current!.name} · {formatBytes(current!.sizeBytes)}
+              </span>
+              <button onClick={() => api.revealInFinder(current!.path)}>Reveal</button>
+              <button className="danger" onClick={() => void trashCurrentFolder()}>
+                Trash this folder
+              </button>
+            </>
+          )
         )}
       </footer>
     </div>
@@ -211,9 +256,10 @@ function Treemap({ node, selected, onHover, onSelect, onDrill }: TreemapProps) {
             onMouseEnter={() => onHover(n)}
             onClick={(e) => {
               e.stopPropagation();
-              if (n.path) onSelect(n);
+              // Single-click: open folders, select files.
+              if (n.isDir && n.path) onDrill(n);
+              else if (n.path) onSelect(n);
             }}
-            onDoubleClick={() => onDrill(n)}
           >
             {labelled && (
               <div className="tile-label">
